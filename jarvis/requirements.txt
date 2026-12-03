@@ -1,0 +1,4 @@
+anthropic>=2.16.0
+python-dotenv>=1.0.0
+# Valfritt: bättre systemstatus (RAM, CPU, batteri)
+psutil>=5.9

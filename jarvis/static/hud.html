@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root {
+    --c: #4fd8ff; --c2: #1a8fbf; --glow: 0 0 12px rgba(79,216,255,.7);
+    --bg: #02070d; --panel: rgba(8, 30, 45, .55); --text: #d6f6ff; --warn: #ffb347;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at center, #06202e 0%, var(--bg) 70%);
+    color: var(--text); font-family: "Rajdhani", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(79,216,255,.03) 0 1px, transparent 1px 3px); }
+  .grid { position: fixed; inset: 0; pointer-events: none; opacity: .12;
+    background-image: linear-gradient(var(--c2) 1px, transparent 1px), linear-gradient(90deg, var(--c2) 1px, transparent 1px);
+    background-size: 60px 60px; mask-image: radial-gradient(circle at center, black 10%, transparent 70%); }
+
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+    padding: 18px 28px; letter-spacing: .3em; font-size: 13px; color: var(--c); text-shadow: var(--glow); }
+  header .status::before { content: "●"; margin-right: 8px; animation: blink 1.6s infinite; }
+
+  main { display: grid; grid-template-columns: 1fr minmax(320px, 520px); height: 100%; gap: 24px; padding: 70px 28px 28px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 300px 1fr; } }
+
+  /* --- Reaktor --- */
+  .core { position: relative; display: grid; place-items: center; }
+  .reactor { position: relative; width: min(46vh, 420px); aspect-ratio: 1; cursor: pointer; }
+  .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
+  .r1 { border-top-color: var(--c); border-bottom-color: var(--c); box-shadow: var(--glow); animation: spin 8s linear infinite; }
+  .r2 { inset: 8%; border: 1px dashed rgba(79,216,255,.6); animation: spin 20s linear infinite reverse; }
+  .r3 { inset: 16%; border-left-color: var(--c); border-right-color: var(--c); border-width: 6px; opacity: .8; animation: spin 5s linear infinite; }
+  .r4 { inset: 26%; border: 10px dotted rgba(79,216,255,.35); animation: spin 30s linear infinite; }
+  .r5 { inset: 34%; border: 2px solid var(--c); box-shadow: var(--glow), inset var(--glow); }
+  .center { position: absolute; inset: 40%; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #aef0ff 25%, var(--c) 55%, transparent 72%);
+    box-shadow: 0 0 40px var(--c), 0 0 90px rgba(79,216,255,.6); transition: transform .15s; }
+  .reactor.listening .center { animation: pulse .9s ease-in-out infinite; }
+  .reactor.thinking .r1, .reactor.thinking .r3 { animation-duration: 1.2s; }
+  .reactor.speaking .center { animation: pulse .35s ease-in-out infinite; }
+  .reactor.listening .r5 { border-color: #fff; }
+  .label { position: absolute; bottom: -54px; left: 0; right: 0; text-align: center; letter-spacing: .4em;
+    font-size: 14px; color: var(--c); text-shadow: var(--glow); }
+
+  /* --- Konsol --- */
+  .console { display: flex; flex-direction: column; min-height: 0; background: var(--panel);
+    border: 1px solid rgba(79,216,255,.35); clip-path: polygon(0 18px, 18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+    backdrop-filter: blur(6px); }
+  .console h2 { margin: 0; padding: 14px 20px; font-size: 13px; letter-spacing: .3em; color: var(--c);
+    border-bottom: 1px solid rgba(79,216,255,.25); display: flex; justify-content: space-between; }
+  .console h2 button { background: none; border: none; color: var(--c); cursor: pointer; letter-spacing: .2em; font: inherit; font-size: 11px; }
+  .log { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { font-size: 16px; line-height: 1.45; white-space: pre-wrap; animation: fade .3s; }
+  .msg .who { display: block; font-size: 11px; letter-spacing: .3em; opacity: .7; margin-bottom: 3px; }
+  .msg.user { align-self: flex-end; text-align: right; color: #fff; max-width: 85%; }
+  .msg.jarvis { color: var(--text); border-left: 2px solid var(--c); padding-left: 12px; max-width: 95%; }
+  .msg.jarvis .who { color: var(--c); }
+  .msg.error { color: var(--warn); }
+  .tools { font-size: 12px; color: var(--c); opacity: .75; letter-spacing: .08em; margin-top: 6px; }
+  form { display: flex; gap: 10px; padding: 14px 16px; border-top: 1px solid rgba(79,216,255,.25); }
+  input[type=text] { flex: 1; background: rgba(0,0,0,.35); border: 1px solid rgba(79,216,255,.4); color: #fff;
+    padding: 12px 14px; font: inherit; font-size: 16px; outline: none; }
+  input[type=text]:focus { border-color: var(--c); box-shadow: var(--glow); }
+  .btn { background: rgba(79,216,255,.12); border: 1px solid var(--c); color: var(--c); padding: 0 16px;
+    font: inherit; letter-spacing: .15em; cursor: pointer; }
+  .btn:hover, .btn.on { background: var(--c); color: #002; box-shadow: var(--glow); }
+  .opts { display: flex; gap: 18px; padding: 0 16px 14px; font-size: 12px; letter-spacing: .1em; opacity: .85; }
+  .opts label { cursor: pointer; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 50% { transform: scale(1.18); } }
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<header><span>J.A.R.V.I.S. // PERSONAL AI</span><span class="status" id="status">ONLINE</span></header>
+
+<main>
+  <section class="core">
+    <div class="reactor" id="reactor" title="Klicka eller håll mellanslag för att prata">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <div class="ring r4"></div><div class="ring r5"></div><div class="center"></div>
+      <div class="label" id="label">STANDBY</div>
+    </div>
+  </section>
+
+  <section class="console">
+    <h2><span>KONSOL</span><button id="reset" type="button">RENSA</button></h2>
+    <div class="log" id="log"></div>
+    <form id="form" autocomplete="off">
+      <input type="text" id="input" placeholder="Fråga JARVIS något…">
+      <button class="btn" id="mic" type="button" title="Prata">🎙</button>
+      <button class="btn" type="submit">SKICKA</button>
+    </form>
+    <div class="opts">
+      <label><input type="checkbox" id="speak" checked> Röstsvar</label>
+      <label><input type="checkbox" id="wake"> Lyssna alltid ("Jarvis …")</label>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log"), input = $("input"), reactor = $("reactor"), label = $("label");
+let busy = false;
+
+function setState(state) {
+  reactor.className = "reactor " + (state || "");
+  label.textContent = { listening: "LYSSNAR", thinking: "BEARBETAR", speaking: "TALAR" }[state] || "STANDBY";
+  $("status").textContent = state === "thinking" ? "BUSY" : "ONLINE";
+}
+
+function add(role, text, tools) {
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  const who = document.createElement("span");
+  who.className = "who";
+  who.textContent = role === "user" ? "DU" : role === "error" ? "SYSTEM" : "JARVIS";
+  el.append(who, document.createTextNode(text));
+  if (tools && tools.length) {
+    const t = document.createElement("div");
+    t.className = "tools";
+    t.textContent = "⟳ " + tools.join(" · ");
+    el.append(t);
+  }
+  log.append(el);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ---------- Röst ut ----------
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  const lang = document.documentElement.lang;
+  return voices.find(v => v.lang.startsWith(lang) && /male|man|Oskar|Alva/i.test(v.name))
+      || voices.find(v => v.lang.startsWith(lang)) || null;
+}
+function speak(text) {
+  if (!$("speak").checked || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = pickVoice(); u.lang = "sv-SE"; u.rate = 1.03; u.pitch = 0.85;
+  u.onstart = () => setState("speaking");
+  u.onend = () => { setState(); if ($("wake").checked) startRecognition(); };
+  speechSynthesis.speak(u);
+}
+
+// ---------- Chatt ----------
+async function send(text) {
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true; input.value = ""; add("user", text); setState("thinking");
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Okänt fel");
+    add("jarvis", data.reply, data.tools);
+    setState(); speak(data.reply);
+  } catch (e) {
+    add("error", e.message); setState();
+  } finally {
+    busy = false;
+    const talking = window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending);
+    if ($("wake").checked && !talking) setTimeout(startRecognition, 300);
+  }
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); send(input.value); });
+$("reset").addEventListener("click", async () => {
+  await fetch("/api/reset", { method: "POST" }); log.innerHTML = "";
+  add("jarvis", "Minnet för den här konversationen är rensat. Vad kan jag hjälpa till med?");
+});
+
+// ---------- Röst in (Web Speech API, fungerar i Chrome/Edge) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+
+function startRecognition() {
+  if (!SR) { add("error", "Röstigenkänning stöds inte i den här webbläsaren — prova Chrome eller Edge."); return; }
+  if (listening || busy) return;
+  rec = new SR();
+  rec.lang = "sv-SE";
+  rec.interimResults = true;
+  rec.continuous = $("wake").checked;
+  let finalText = "";
+  rec.onstart = () => { listening = true; if (!$("wake").checked) setState("listening"); $("mic").classList.add("on"); };
+  rec.onresult = (ev) => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) {
+        const said = r[0].transcript.trim();
+        if ($("wake").checked) {
+          const m = said.match(/jarvis[,.!]?\s*(.*)/i);   // väckningsord
+          if (m) { rec.stop(); const cmd = m[1].trim(); cmd ? send(cmd) : (setState("listening"), speak("Ja?")); }
+        } else { finalText += said + " "; }
+      } else interim += r[0].transcript;
+    }
+    if (!$("wake").checked) input.value = (finalText + interim).trim();
+  };
+  rec.onerror = (e) => { if (e.error !== "no-speech" && e.error !== "aborted") add("error", "Mikrofonfel: " + e.error); };
+  rec.onend = () => {
+    listening = false; $("mic").classList.remove("on");
+    if (!$("wake").checked) { setState(); if (finalText.trim()) send(finalText); }
+    else if (!busy && !speechSynthesis.speaking) setTimeout(startRecognition, 300);
+  };
+  rec.start();
+}
+function stopRecognition() { if (rec && listening) rec.stop(); }
+
+$("mic").addEventListener("click", () => listening ? stopRecognition() : startRecognition());
+reactor.addEventListener("click", () => listening ? stopRecognition() : startRecognition());
+$("wake").addEventListener("change", (e) => { stopRecognition(); if (e.target.checked) setTimeout(startRecognition, 300); });
+
+// Håll mellanslag (utanför textfältet) för att prata
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && document.activeElement !== input && !e.repeat) { e.preventDefault(); startRecognition(); }
+});
+document.addEventListener("keyup", (e) => {
+  if (e.code === "Space" && document.activeElement !== input) { e.preventDefault(); stopRecognition(); }
+});
+
+speechSynthesis?.getVoices();
+add("jarvis", "God dag. Alla system är online. Hur kan jag stå till tjänst?");
+</script>
+</body>
+</html>

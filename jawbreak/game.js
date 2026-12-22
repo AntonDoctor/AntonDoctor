@@ -144,13 +144,14 @@ vec3 sky(vec3 d){
 }`;
 const MAXSH = 8, WRAP = 210; // every texture tile size divides WRAP, so scrolling never jumps or loses precision
 const U = { uSun: { value: SUN }, uT: { value: 0 }, uFlow: { value: 0 }, uDist: { value: 0 }, uL: { value: 16 }, uRip: { value: rippleTex }, uFoam: { value: foamTex }, uMe: { value: new THREE.Vector4(0, -99, 0, 0) },
-  uSh: { value: [...Array(MAXSH)].map(() => new THREE.Vector4(0, -999, 0, 1)) }, uShDir: { value: new Float32Array(MAXSH) } };
+  uSh: { value: [...Array(MAXSH)].map(() => new THREE.Vector4(0, -999, 0, 1)) }, uShDir: { value: new Float32Array(MAXSH) },
+  uRing: { value: [...Array(6)].map(() => new THREE.Vector4()) }, uRingS: { value: new Float32Array(6) } };
 const water = new THREE.ShaderMaterial({
   uniforms: U, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 data;varying vec3 vP,vN;varying vec4 vD;
   void main(){vP=position;vN=normal;vD=data;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
   fragmentShader: `precision highp float;
-  uniform vec3 uSun;uniform float uT,uFlow,uDist,uL;uniform sampler2D uRip,uFoam;uniform vec4 uSh[${MAXSH}],uMe;uniform float uShDir[${MAXSH}];
+  uniform vec3 uSun;uniform float uT,uFlow,uDist,uL;uniform sampler2D uRip,uFoam;uniform vec4 uSh[${MAXSH}],uMe;uniform float uShDir[${MAXSH}];uniform vec4 uRing[6];uniform float uRingS[6];
   varying vec3 vP,vN;varying vec4 vD;${SKY}
   void main(){
     float u=vD.x,s=max(u*uL,0.),far=length(vP-cameraPosition),wall=smoothstep(.0,.4,u);
@@ -190,6 +191,11 @@ const water = new THREE.ShaderMaterial({
     float fall=smoothstep(1.05,1.45,u);
     if(fall>0.){float ro=texture2D(uFoam,vec2(q.x/6.,q.y/42.)).g*.65+texture2D(uFoam,vec2(q.x/2.+.3,q.y/14.)).g*.35;pat=mix(pat,ro*.95+(fine-.5)*.35+f2*.12,fall);}
     float foam=smoothstep(1.02-cov,1.30-cov,pat+.18*cov);
+    for(int i=0;i<6;i++)if(uRing[i].w>0.){float ag=uRing[i].w,e=length(vP-uRing[i].xyz)+(r2.x-.5)*.9,rd=uRingS[i]*(1.+ag*6.5),fade=1.-ag/1.3;
+      foam=max(foam,max(smoothstep(.35+ag*.9,0.,abs(e-rd)),smoothstep(rd,0.,e)*.55)*fade*smoothstep(.30,.62,pat));}
+    float tubeIn=vD.z*smoothstep(.0,.3,u)*(1.-smoothstep(1.3,1.6,u));   // light dancing on the walls of the barrel
+    float ca=min(texture2D(uFoam,q/vec2(6.,14.)+vec2(uT*.05,0.)).r,texture2D(uFoam,q/vec2(7.,10.)-vec2(uT*.06,.3)).r);
+    col*=1.-.30*vD.z*(1.-smoothstep(.6,1.3,u));col+=vec3(.10,.42,.34)*smoothstep(.42,.80,ca)*tubeIn*.34;
     // sharks below the surface
     for(int i=0;i<${MAXSH};i++){
       vec3 d=vP-uSh[i].xyz;float sz=abs(uSh[i].w);
@@ -262,8 +268,10 @@ const waveMesh = new THREE.Mesh(waveGeo, water); waveMesh.frustumCulled = false;
   ig.setAttribute('color', new THREE.Float32BufferAttribute(ic, 3));
   const isle = new THREE.Mesh(ig, new THREE.MeshBasicMaterial({ vertexColors: true })); isle.rotation.y = -Math.PI / 2 + .18; isle.position.set(1500, 0, 250); scene.add(isle);
 }
-{ const a = new THREE.DirectionalLight(new THREE.Color(1, .74, .48), 2.3); a.position.copy(SUN); scene.add(a);
-  const b = new THREE.DirectionalLight(new THREE.Color(.62, .82, 1), .85); b.position.set(-1, 0.9, 0.6); scene.add(b); }
+const sunLight = new THREE.DirectionalLight(new THREE.Color(1, .74, .48), 1.75), fillLight = new THREE.DirectionalLight(new THREE.Color(.62, .82, 1), .75);
+fillLight.position.set(-1, 0.9, 0.6); scene.add(sunLight, sunLight.target, fillLight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; sunLight.castShadow = true; sunLight.shadow.mapSize.set(1024, 1024); sunLight.shadow.bias = -.002; sunLight.shadow.normalBias = .03;
+Object.assign(sunLight.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 5, far: 80 });
 
 /* ---------- model tools ---------- */
 const spline = (pts, x) => { // smooth curve through [x, value] points
@@ -341,7 +349,7 @@ const skinTex = (() => { // pores, blotches and old scars
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
 const sharkGeo = { body: bodyGeo, top: jawGeo(true), low: jawGeo(false), eye: new THREE.SphereGeometry(.082, 18, 14) };
-const wetSkin = () => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: 2, map: skinTex, bumpMap: skinTex, bumpScale: .012, roughness: .62, metalness: 0, clearcoat: .22, clearcoatRoughness: .35, envMapIntensity: .55 });
+const wetSkin = () => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: 2, map: skinTex, bumpMap: skinTex, bumpScale: .012, roughness: .74, reflectivity: .22, metalness: 0, clearcoat: .14, clearcoatRoughness: .3, envMapIntensity: .75 });
 const jawM = wetSkin(), eyeM = new THREE.MeshPhysicalMaterial({ color: 0x010101, roughness: .05, clearcoat: 1, envMapIntensity: 1.6 }), throatM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.010, .001, .002) });
 function makeShark() {
   const g = new THREE.Group(), swim = { value: 0 }, bm = wetSkin();
@@ -442,6 +450,8 @@ function pose(crouch, lean, arms, t) {
 // spare board pickup
 const spare = new THREE.Group(); { const m = new THREE.Mesh(boardGeos[3], boardM); m.scale.setScalar(1.25); const r = new THREE.Mesh(new THREE.TorusGeometry(1.6, .035, 8, 60), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, .8) })); spare.add(m, r); spare.visible = false; scene.add(spare); }
 
+surfer.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+sharkPool.forEach(g => { g.children[0].receiveShadow = true; for (const j of [g.top, g.low]) j.children[0].castShadow = j.children[0].receiveShadow = true; });
 function orient(o, p, fwd, up) {
   const X = tmpA.copy(fwd).normalize(), Z = tmpB.crossVectors(X, up).normalize(), Y = tmpC.crossVectors(Z, X);
   mat.makeBasis(X, Y, Z); o.quaternion.setFromRotationMatrix(mat); o.position.copy(p);
@@ -455,7 +465,7 @@ pGeo.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pGeo.setAttribu
 const pMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: { k: { value: 600 }, n: { value: foamTex }, uSun: U.uSun },
   vertexShader: `attribute vec4 color;attribute float size,seed;uniform float k;uniform vec3 uSun;varying vec4 c;varying vec3 r;
-  void main(){c=color;vec4 m=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(size*1.5*k/max(-m.z,.1),k*.4);c.a*=smoothstep(1.5,5.,-m.z);
+  void main(){c=color;vec4 m=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(size*(size<.22?.8:1.5)*k/max(-m.z,.1),k*.4);c.a*=smoothstep(1.5,5.,-m.z);
   float s=max(dot(normalize(position-cameraPosition),uSun),0.);c.rgb*=mix(vec3(.50,.60,.66),vec3(1.5,1.05,.70),s*s*s);
   float i=seed;r=vec3(fract(i*.6180),fract(i*.7549),size);}`,
   fragmentShader: `precision highp float;uniform sampler2D n;varying vec4 c;varying vec3 r;
@@ -531,7 +541,7 @@ function spawn(kind, o = {}) {
 }
 function hurt(s, cause) {
   if (S.mode !== 'play' || S.safe > 0) return;
-  S.lives--; S.safe = 2; S.hurt = 1; S.shake = 1; S.combo = 0; S.cause = cause; drawBoard(); sfx.bite(); sfx.splash();
+  S.lives--; S.safe = 2; S.hurt = 1; S.shake = 1; S.combo = 0; S.cause = cause; FX.wet = 1; crown(surfer.position, V(0, 1, 0), 1.7); drawBoard(); sfx.bite(); sfx.splash();
   burst(surfer.position, 45, V(0, 1, 0), 7, [.30, .008, .012], .45); burst(surfer.position, 40, V(0, 1, 0), 9);
   if (S.lives <= 0) die(); else toast(cause === 'foam' ? 'Foam ball got you' : pick(['Chomp', 'Board bitten', 'That was your fin']), true);
 }
@@ -552,7 +562,7 @@ function stepSharks(dt) {
       const big = s.kind === 'meg', v = S.speed * .8, T = big ? 1.1 : .75; s.x -= v * dt; const left = s.x / v; s.warn = s.x < (big ? 120 : 75) && left > T;
       const k = clamp((T - left) / (T * 2), 0, 1); s.h = mix(big ? -9 : -3, big ? 3.5 : 1.7, Math.sin(k * Math.PI));
       s.open = smooth(0, .25, k) * smooth(1, .7, k);
-      if (k > 0 && !s.broke) { s.broke = 1; const q = surf(s.x, s.u, s.at); burst(q.p, big ? 160 : 55, q.n, big ? 20 : 11, undefined, big ? 1.8 : .8); sfx.splash(); if (big) { sfx.meg(); S.shake = 1.2; } }
+      if (k > 0 && !s.broke) { s.broke = 1; const q = surf(s.x, s.u, s.at); crown(q.p, q.n, big ? 3.2 : 1.8); burst(q.p, big ? 90 : 26, q.n, big ? 20 : 11, undefined, big ? 1.5 : .6); sfx.splash(); if (big) { sfx.meg(); S.shake = 1.2; FX.wet = 1; } }
     } else { // chaser
       dir = 1;
       if (s.t < 1.3) s.x = mix(-17, -5.6, smooth(0, 1.3, s.t));
@@ -567,17 +577,18 @@ function stepSharks(dt) {
     if (Math.abs(s.x) < len + 1.5) s.near = Math.min(s.near, lateral);
     if (S.mode === 'play' && !s.done && Math.abs(s.x) < len && lateral < R && (s.kind !== 'chaser' || s.lock) && s.h > -1.4) {
       if (S.air && S.h > s.h + .75 && s.kind !== 'meg') {
-        if (S.vh < 0 && S.h < s.h + 2) { s.done = true; s.stomped = 1; S.vh = 10.5; S.stomps++; burst(s.at.p, 40, s.at.n, 9); sfx.splash(); award(400, 'Shark stomp'); }
+        if (S.vh < 0 && S.h < s.h + 2) { s.done = true; s.stomped = 1; S.vh = 10.5; S.stomps++; burst(s.at.p, 40, s.at.n, 9); sfx.splash(); crown(s.at.p, s.at.n, 1.6); FX.slow = .5; FX.wet = Math.max(FX.wet, .6); award(400, 'Shark stomp'); }
       } else if (S.h < s.h + 1.6 * s.size && S.safe <= 0) { s.done = true; hurt(s, s.kind); }
     }
     if (s.stomped) { s.sink = (s.sink || 0) + dt; s.h -= s.sink * 9; }
-    if (!s.done && S.mode === 'play' && (s.kind === 'chaser' ? s.t > 4.15 : s.x < -4)) { s.done = true; if (s.kind === 'meg') award(1500, 'Escaped the megalodon'); else if (s.near < 4.2) award(100, s.near < 2.6 ? 'By a toenail' : 'Close call'); }
+    if (!s.done && S.mode === 'play' && (s.kind === 'chaser' ? s.t > 4.15 : s.x < -4)) { s.done = true; if (s.kind === 'meg') award(1500, 'Escaped the megalodon'); else if (s.near < 4.2) { if (s.near < 2.6) { FX.wet = Math.max(FX.wet, .5); FX.flash = .5; hiss(700, .4, .5); } award(100, s.near < 2.6 ? 'By a toenail' : 'Close call'); } }
     surf(s.x, s.u, s.at); const m = s.mesh, a = s.at, p = a.p.clone().addScaledVector(a.n, s.h * (s.kind === 'meg' ? 1 : s.size));
     const pitch = clamp(vh * .13, -1.1, 1.1), roll = Math.sin(s.t * 3 + s.ph) * .12;
     orient(m, p, V(dir, 0, 0).addScaledVector(a.n, pitch), a.n.clone().addScaledVector(a.t, roll));
     m.swim.value = s.t * 9 + s.ph; const snap = s.open > .6 ? Math.sin(s.t * 16) * .1 : 0;
     m.top.rotation.z = s.open * .45 + snap; m.low.rotation.z = -s.open * .72 - snap;
     if (s.kind !== 'meg' && s.h > -1 && Math.random() < .7) puff(p.x + a.n.x + rand(-1, 1), p.y + a.n.y * .7, p.z + a.n.z * .7, S.speed * .4, 1.5 + a.n.y * 2, a.n.z * 2, .45, .5);
+    if (s.h > .2) for (let j = 0; j < (s.kind === 'meg' ? 7 : 3); j++) puff(p.x + rand(-1.6, 1.6) * s.size, p.y + rand(-.6, .5) * s.size, p.z + rand(-.8, .8) * s.size, S.speed * .5, rand(-3, 0), rand(-1, 1), j ? rand(.05, .14) : rand(.15, .3) * s.size, rand(.4, .9), j ? GLINT : undefined, 14); // water pouring off the body
     if (s.x < -24 || s.t > 14 || (s.kind === 'chaser' && s.t > 5.6)) { m.visible = false; sharks.splice(i, 1); }
   }
   U.uSh.value.forEach((v, i) => { U.uShDir.value[i] = sharks[i] && sharks[i].kind === 'chaser' ? 1 : -1;
@@ -632,8 +643,8 @@ const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
 function show(playing) { $('menu').hidden = playing; $('hud').hidden = !playing; $('pause').hidden = !playing; $('jump').hidden = !(playing && touch); if (playing) document.activeElement?.blur(); }
 function start() {
   audio(); for (const s of sharks) s.mesh.visible = false; sharks.length = 0; spare.visible = false; surfer.visible = true;
-  Object.assign(S, { mode: 'play', L: 16, u: .5, vu: 0, h: 0, vh: 0, air: false, spin: 0, spun: 0, lead: 24, lives: 3, score: 0, combo: 0, set: 1, setT: 0, safe: 1, spawnT: 1.2, stomps: 0, barrel: 0, hurt: 0, slow: 1, meg: false });
-  for (const k in keys) keys[k] = 0; drawBoard(); waveText(); show(true); toast('Ride');
+  Object.assign(S, { mode: 'play', L: 16, u: .5, vu: 0, h: 0, vh: 0, air: false, spin: 0, spun: 0, lead: 24, lives: 3, score: 0, combo: 0, set: 1, setT: 0, safe: 1, shake: 0, spawnT: 1.2, stomps: 0, barrel: 0, hurt: 0, slow: 1, meg: false });
+  for (const k in keys) keys[k] = 0; Object.assign(FX, { wet: .4, slow: 0, rush: 0, tube: 0, flash: 0 }); drawBoard(); waveText(); show(true); toast('Ride');
 }
 function pause() {
   if (S.mode === 'play') { S.mode = 'pause'; $('title').textContent = 'Paused'; $('title').className = 'dead'; $('lead').textContent = 'The sharks will wait.'; $('stats').hidden = true; $('go').textContent = 'Keep surfing'; show(false); if (ac) ac.suspend().catch(() => {}); $('go').focus(); }
@@ -650,7 +661,84 @@ function gameOver() {
 
 /* ---------- frame ---------- */
 let trackD = 0;
-const here = spot(), camP = V(0, 5, 8), camL = V(8, 3, 0), camU = V(0, 1, 0);
+const here = spot();
+/* ---------- surfing effects ---------- */
+const FX = { wet: 0, slow: 0, rush: 0, tube: 0, carved: 0, flash: 0 };
+// rings of foam that spread from every splash
+let ringN = 0;
+function ring(p, size) { const v = U.uRing.value[ringN = (ringN + 1) % 6]; v.set(p.x, p.y, p.z, .01); U.uRingS.value[ringN] = size; }
+// a thin sheet of water thrown off the rail: each node remembers where and how hard it was thrown
+const SN = 40, SR = 7, sheet = [...Array(SN)].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, k: 0, t: 9 }));
+const sPos = new Float32Array(SN * SR * 3), sDat = new Float32Array(SN * SR * 4), sheetGeo = new THREE.BufferGeometry(); let sheetT = 0, sheetId = 0;
+{
+  const idx = []; for (let i = 0; i < SN - 1; i++) for (let j = 0; j < SR - 1; j++) { const a = i * SR + j, b = a + SR; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  sheetGeo.setIndex(idx); sheetGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage)); sheetGeo.setAttribute('d', new THREE.BufferAttribute(sDat, 4).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Mesh(sheetGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { n: { value: foamTex }, uSun: U.uSun },
+    vertexShader: 'attribute vec4 d;varying vec4 c;varying vec3 p;void main(){c=d;p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+    fragmentShader: `precision highp float;uniform sampler2D n;uniform vec3 uSun;varying vec4 c;varying vec3 p;
+    void main(){ // c: along, up, age, strength
+      float a=texture2D(n,vec2(c.x*.11,c.y*.16+c.x*.05)).g,b=texture2D(n,vec2(c.x*.42,c.y*.55)).r,f=texture2D(n,vec2(c.x*.9,c.y*1.3)).b;
+      float tear=a*.5+b*.35+f*.25,need=.25+c.y*.22+c.z*.52;
+      float al=smoothstep(need,need+.16,tear)*c.w*smoothstep(1.,.75,c.y)*smoothstep(0.,.16,c.y+(b-.4)*.2)*smoothstep(2.5,8.,length(p-cameraPosition));
+      float s=max(dot(normalize(p-cameraPosition),uSun),0.);
+      vec3 col=mix(vec3(.10,.36,.36),vec3(.82,.88,.88),smoothstep(.40,.68,tear+c.y*.2));
+      col*=mix(vec3(.75,.82,.88),vec3(2.1,1.5,.95),s*s*s);
+      if(al<.01)discard;gl_FragColor=vec4(col,al*.92);}`
+  })); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
+}
+function stepSheet(dt) {
+  const hard = S.air || S.mode === 'dead' ? 0 : smooth(.12, .85, Math.abs(S.lean)) + FX.rush * .25;
+  for (const n of sheet) { n.t += dt; n.x -= S.speed * .42 * dt; }
+  const put = n => { // off the outside rail, up and away from the turn
+    const side = Math.sign(S.lean || 1), pw = 4 + hard * 9.5; n.x = here.p.x - 1.0; n.y = here.p.y + here.t.y * side * -.25; n.z = here.p.z + here.t.z * side * -.25;
+    n.vx = 0; n.vy = here.n.y * pw + here.t.y * side * pw * 1.05 + 1.5 * hard; n.vz = here.n.z * pw + here.t.z * side * pw * 1.05; n.k = Math.min(1, hard); n.t = 0; };
+  sheetT += dt; while (sheetT > .02) { sheetT -= .02; sheet.unshift(sheet.pop()); put(sheet[0]); sheetId++; } put(sheet[0]);
+  for (let i = 0; i < SN; i++) { const n = sheet[i], t = n.t; for (let j = 0; j < SR; j++) {
+    const f = j / (SR - 1), o = (i * SR + j) * 3, e = (i * SR + j) * 4;
+    sPos[o] = n.x - f * t * 2; sPos[o + 1] = n.y + n.vy * f * t - 8 * f * t * t; sPos[o + 2] = n.z + n.vz * f * t;
+    sDat[e] = (sheetId - i) * .55; sDat[e + 1] = f; sDat[e + 2] = clamp(t / .75, 0, 1); sDat[e + 3] = n.k * smooth(0, .05, t) * smooth(.75, .45, t); } }
+  sheetGeo.attributes.position.needsUpdate = sheetGeo.attributes.d.needsUpdate = true;
+}
+const GLINT = [2.6, 2.1, 1.5];
+function crown(p, n, size) { // splash that opens like a crown
+  ring(p, size); for (let i = 0; i < 46 * size; i++) { const a = rand(0, 6.283), out = rand(2, 5) * size, up = rand(3, 8) * size, cx = Math.cos(a), cz = Math.sin(a);
+    puff(p.x + cx * .5, p.y + .1, p.z + cz * .5, S.speed * .75 + cx * out, n.y * up + rand(0, 2), n.z * up + cz * out, i % 3 ? rand(.05, .16) : rand(.4, .9) * size, rand(.5, 1), i % 3 ? GLINT : undefined, 13); } }
+function stepFX(dt, sy) {
+  const play = S.mode === 'play', c = curlAt(0);
+  FX.wet = Math.max(0, FX.wet - dt * .32); FX.flash = Math.max(0, FX.flash - dt * 2.2);
+  FX.rush += ((play && sy > 0 ? .8 : 0) + smooth(.3, .8, -S.vu) * .6 - FX.rush) * dt * 3.5;
+  U.uRing.value.forEach(v => { if (v.w > 0) { v.w += dt; v.x -= S.speed * .8 * dt; if (v.w > 1.3) v.w = 0; } });
+  if (play) {
+    if (S.lead < 16) { FX.tube += dt; FX.wet = Math.max(FX.wet, smooth(13, 6, S.lead) * .6); }
+    else if (S.lead > 19) { // the barrel spits you out in a blast of mist
+      if (FX.tube > 1.6) { hiss(900, 1.3, .8); tone(90, 40, .7, .35); FX.wet = 1; FX.flash = 1; S.shake = Math.max(S.shake, .5);
+        for (let i = 0; i < 190; i++) { const a = rand(0, 6.283), r = rand(1, 6); puff(rand(-16, -7), 4.5 + Math.sin(a) * r * .7, here.p.z + 2 + Math.cos(a) * r, S.speed + rand(14, 34), rand(-1, 3), rand(-3, 3), i % 4 ? rand(.6, 2) : rand(.05, .14), rand(.6, 1.3), i % 4 ? undefined : GLINT, 3); } }
+      FX.tube = 0; }
+  }
+  if (S.mode !== 'dead') {
+    const k = Math.abs(S.lean);
+    if (!S.air) for (let i = 0; i < 2 + k * 5; i++) { const side = Math.sign(S.lean || 1), pw = rand(2, 5 + k * 8); // sunlit droplets
+      puff(here.p.x - 1 + rand(-.4, .3), here.p.y + .15, here.p.z, S.speed * rand(.3, .7), here.n.y * pw + here.t.y * side * pw * .6 + rand(0, 2), here.n.z * pw + here.t.z * side * pw * .6 + rand(-1, 1), rand(.035, .10), rand(.3, .8), GLINT, 14); }
+    if (S.air && Math.random() < .8) puff(surfer.position.x - rand(.2, 1.4), surfer.position.y, surfer.position.z + rand(-.3, .3), S.speed * .5, rand(-1, 1), rand(-1, 1), rand(.05, .3), rand(.3, .7), Math.random() < .5 ? GLINT : undefined, 12); // drips off the board
+    if (c > .62 && !S.air && S.u > .2 && S.u < .8) { // trailing hand cuts a line in the wall
+      const h = surf(-.35, S.u + 1.45 / S.L, spot()); for (let i = 0; i < 3; i++) puff(h.p.x, h.p.y + h.n.y * .2, h.p.z + h.n.z * .2, S.speed * rand(.4, .7), rand(0, 2.5), h.n.z * rand(1, 4), rand(.06, .28), rand(.25, .6), i ? undefined : GLINT, 12); }
+    if (k > .75 && FX.carved <= 0 && play && !S.air) { FX.carved = .7; hiss(2600, .45, .28); } FX.carved -= dt;
+  }
+  // light turns green and dim inside the tube
+  sunLight.intensity = mix(1.75, .75, c); fillLight.intensity = mix(.75, 1.25, c); fillLight.color.setRGB(mix(.62, .22, c), mix(.82, .95, c), mix(1, .82, c));
+  sunLight.target.position.copy(surfer.position); sunLight.position.copy(surfer.position).addScaledVector(SUN, 40);
+  stepSheet(dt);
+  gulls.forEach((g, i) => { const a = S.t * g.w + g.a; g.o.position.set(g.x + Math.cos(a) * g.r, g.y + Math.sin(a * 2) * 3, g.z + Math.sin(a) * g.r); g.o.rotation.y = -a - Math.PI; const f = Math.sin(S.t * g.f + i) * (Math.sin(S.t * .7 + i * 2) > -.2 ? .55 : .1) + .12; g.o.children[0].rotation.x = -f; g.o.children[1].rotation.x = f; });
+}
+const gulls = (() => {
+  const wingG = s => loft(8, 8, true, (u, v) => { const a = v * 6.283, c = .30 * Math.pow(1 - u, .55) + .015; return [Math.cos(a) * c * .5 - u * u * .42 + Math.sin(u * 3) * .10, Math.sin(a) * .025 * (1 - u) + Math.sin(u * 2.6) * .14, s * u * 1.15]; }, (p, u) => u > .82 ? [.03, .03, .035] : [.55, .56, .58]);
+  const bodyG = loft(12, 10, true, (u, v) => { const a = v * 6.283, r = .115 * Math.pow(Math.sin(Math.PI * mix(.04, .97, u)), .8); return [mix(-.5, .45, u), Math.sin(a) * r, Math.cos(a) * r]; }, (p, u) => u > .97 ? [.6, .3, .03] : [.75, .75, .74]);
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: 2 }), L = wingG(1), R = wingG(-1);
+  return [...Array(9)].map((_, i) => { const o = new THREE.Group(); o.add(new THREE.Mesh(L, m), new THREE.Mesh(R, m), new THREE.Mesh(bodyG, m)); o.scale.setScalar(1.5); scene.add(o); return { o, x: rand(45, 120), y: rand(17, 34), z: rand(5, 60), r: rand(8, 22), w: rand(.15, .3), f: rand(6, 9), a: rand(0, 6) }; });
+})();
+
+const camP = V(0, 5, 8), camL = V(8, 3, 0), camU = V(0, 1, 0);
 function step(dt) {
   S.t += dt; const play = S.mode === 'play', demo = S.mode === 'menu';
   let sx = clamp((keys.r ? 1 : 0) - (keys.l ? 1 : 0) + stick.dx, -1, 1), sy = clamp((keys.u ? 1 : 0) - (keys.d ? 1 : 0) - stick.dy, -1, 1);
@@ -663,12 +751,12 @@ function step(dt) {
   S.vu += (climb * (S.air ? .45 : .85) - S.vu) * dt * (S.air ? 2.5 : 7); S.u += S.vu * dt; S.lean += (sx - S.lean) * dt * 9;
   if (S.u < -.22) { S.u = -.22; S.vu = Math.max(0, S.vu); }
   const open = curlAt(0) < .62;
-  if (S.u > .97) { if (!S.air && open && S.vu > .4) { S.air = true; S.vh = 15; S.spun = 0; S.lip = 1; S.vu = -.3; sfx.jump(); burst(surfer.position, 35, here.n, 9); } S.u = .97; S.vu = Math.min(S.vu, 0); }
+  if (S.u > .97) { if (!S.air && open && S.vu > .4) { S.air = true; S.vh = 15; S.spun = 0; S.lip = 1; S.vu = -.3; sfx.jump(); burst(surfer.position, 35, here.n, 9); crown(here.p, here.n, 1.3); FX.slow = .55; } S.u = .97; S.vu = Math.min(S.vu, 0); }
   wantJump -= dt;
-  if (wantJump > 0 && !S.air && play) { wantJump = 0; S.air = true; S.vh = 10.5; S.spun = 0; S.lip = 0; sfx.jump(); }
+  if (wantJump > 0 && !S.air && play) { wantJump = 0; S.air = true; S.vh = 10.5; S.spun = 0; S.lip = 0; sfx.jump(); crown(here.p, here.n, .7); }
   if (S.air) {
     S.h += S.vh * dt; S.vh -= 23 * dt; const r = (S.lip ? sx || 1 : 0) * 8 * dt; S.spin += r; S.spun += Math.abs(r);
-    if (S.h <= 0) { S.h = 0; S.air = false; burst(here.p, 22, here.n, 6); hiss(1100, .3, .35); if (play && S.lip) { const d = Math.max(180, Math.round(S.spun / Math.PI) * 180); award(d, `${d} air`); } }
+    if (S.h <= 0) { S.h = 0; S.air = false; crown(here.p, here.n, S.lip ? 1.5 : 1); if (S.lip) { FX.wet = Math.max(FX.wet, .7); S.shake = Math.max(S.shake, .45); } hiss(1100, .3, .35); if (play && S.lip) { const d = Math.max(180, Math.round(S.spun / Math.PI) * 180); award(d, `${d} air`); } }
   } else { const w = Math.round(S.spin / Math.PI / 2) * Math.PI * 2; S.spin += (w - S.spin) * Math.min(1, dt * 12); }
   surf(0, S.u, here); trackD += S.speed * dt; while (trackD > TRACK) { trackD -= TRACK; track.copyWithin(1, 0); track[0] = S.air ? -9 : S.u; }
   if (play) {
@@ -690,19 +778,19 @@ function step(dt) {
     if (Math.abs(spare.x) < 1.8 && Math.abs(spare.u - S.u) * S.L < 2.2 && play) { spare.visible = false; S.lives = Math.min(3, S.lives + 1); drawBoard(); award(150, 'Fresh board'); } else if (spare.x < -12) spare.visible = false;
   }
   // spray
-  if (!S.air && S.mode !== 'dead') for (let i = 0; i < 6; i++) { const k = .6 + Math.abs(S.lean) * 2.2, s = -Math.sign(S.lean || 1) * .3; puff(here.p.x - 1.1 + rand(-.5, .3), here.p.y + .1, here.p.z, S.speed * rand(.45, .8), here.n.y * k * 2.2 + here.t.y * s * k * 6 + rand(0, 1.5), here.n.z * k * 2.2 + here.t.z * s * k * 6 + rand(-.6, .6), rand(.05, .30) * (1 + Math.abs(S.lean)), rand(.3, .65)); }
+  if (!S.air && S.mode !== 'dead') for (let i = 0; i < 6; i++) { const k = .6 + Math.abs(S.lean) * 2.2, s = Math.sign(S.lean || 1) * .3; puff(here.p.x - 1.1 + rand(-.5, .3), here.p.y + .1, here.p.z, S.speed * rand(.45, .8), here.n.y * k * 2.2 + here.t.y * s * k * 6 + rand(0, 1.5), here.n.z * k * 2.2 + here.t.z * s * k * 6 + rand(-.6, .6), rand(.05, .30) * (1 + Math.abs(S.lean)), rand(.3, .65)); }
   for (let i = 0; i < 9; i++) { const t = pick(tips); if (t.p.x > 70) continue;
     if (t.land > .4 && Math.random() < .5) puff(t.p.x, rand(0, 1.5), t.p.z + rand(-1, 3), S.speed * .8, rand(3, 9), rand(-2, 5), rand(.8, 2.4), rand(.5, 1.1), undefined, 12);
     else if (t.c > .1 && t.c < .95) puff(t.p.x + rand(-1, 1), t.p.y, t.p.z, S.speed * .7 + rand(-3, 2), rand(-1, 3), rand(-7, 1), rand(.3, 1.3), rand(.5, 1.3), undefined, 5); }
-  stepParticles(dt); shapeWave();
+  stepFX(dt, sy); stepParticles(dt); shapeWave();
   // camera rides behind, tucked inside the barrel
   const k = 1 - Math.exp(-dt * 7), tube = curlAt(-8), tall = innerWidth < innerHeight ? 1.25 : 1;
   const base = surf(-8.2, clamp(S.u, -.1, .9), spot()), cp = base.p.addScaledVector(base.n, mix(3.6, 2.9, tube) * tall).add(V(-1.2 * tall, .9, mix(2.4, .6, tube))); cp.y = Math.max(cp.y, 2.2);
   camP.lerp(cp, k); camL.lerp(here.p.clone().addScaledVector(here.n, 1.3 + S.h * .4).add(V(9, .5, 0)), k); camU.lerp(V(0, 1, 0).addScaledVector(here.n, .35), k);
   camera.position.copy(camP); S.shake = Math.max(0, S.shake - dt * 1.6);
   if (!calm) { const a = S.shake * .45 + smooth(12, 5, S.lead) * .07; camera.position.add(V(0, rand(-a, a), rand(-a, a))); }
-  camera.up.copy(camU).normalize(); camera.lookAt(camL);
-  const fov = (innerWidth < innerHeight ? 84 : 68) + (calm ? 0 : (S.speed - 25) * .7); if (Math.abs(fov - camera.fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.up.copy(camU).normalize(); if (!calm) camera.up.z += S.lean * .17 + (S.air ? Math.sin(S.spin) * .06 : 0); camera.lookAt(camL);
+  const fov = (innerWidth < innerHeight ? 84 : 68) + (calm ? 0 : (S.speed - 25) * .7 + FX.rush * 5 - (FX.slow > 0 ? 5 : 0)); if (Math.abs(fov - camera.fov) > .05) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
   U.uT.value = S.t; U.uDist.value = S.dist % WRAP; U.uFlow.value = (S.t * 5) % WRAP;
   U.uMe.value.set(here.p.x - .35, here.p.y, here.p.z, S.mode === 'dead' ? 0 : S.air ? Math.max(0, 1 - S.h * .5) : 1); U.uL.value = S.L;
   // sound follows danger
@@ -722,11 +810,23 @@ const P = {
   bright: pass('uniform sampler2D a;uniform vec2 px;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==2?-1.:1.,i<2?-1.:1.);c+=min(texture2D(a,v+o*px).rgb,vec3(6.));}c*=.25;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.75,1.7,l),1.);}', { a: { value: null }, px: { value: new THREE.Vector2() } }),
   blur: pass('uniform sampler2D a;uniform vec2 px;void main(){vec3 c=texture2D(a,v).rgb*.196;c+=(texture2D(a,v+px*1.41).rgb+texture2D(a,v-px*1.41).rgb)*.297;c+=(texture2D(a,v+px*3.29).rgb+texture2D(a,v-px*3.29).rgb)*.094;c+=(texture2D(a,v+px*5.2).rgb+texture2D(a,v-px*5.2).rgb)*.011;gl_FragColor=vec4(c,1.);}', { a: { value: null }, px: { value: new THREE.Vector2() } }),
   rays: pass('uniform sampler2D a;uniform vec2 s;void main(){vec2 d=(s-v)/26.;vec2 p=v+d*fract(sin(dot(v,vec2(12.99,78.23)))*43758.5);vec3 c=vec3(0.);float w=1.;for(int i=0;i<24;i++){c+=texture2D(a,p).rgb*w;p+=d;w*=.95;}gl_FragColor=vec4(c/24.,1.);}', { a: { value: null }, s: { value: new THREE.Vector2() } }),
-  out: pass(`uniform sampler2D a,b,c,r;uniform float ray,t,asp;
+  out: pass(`uniform sampler2D a,b,c,r;uniform float ray,t,asp,wet,rush,flash;
   vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-  void main(){vec3 k=texture2D(a,v).rgb;k+=texture2D(b,v).rgb*.14+texture2D(c,v).rgb*.13+texture2D(r,v).rgb*ray*vec3(1.,.8,.58);
-    vec2 q=(v-.5)*vec2(min(asp,1.6),1.);k*=1.-dot(q,q)*.42;k=aces(k*.98);k=pow(k,vec3(1./2.2));
-    k+=(fract(sin(dot(v*917.+fract(t)*31.,vec2(12.9898,78.233)))*43758.5453)-.5)*.022;gl_FragColor=vec4(k,1.);}`, { a: { value: film.texture }, b: { value: small[0].texture }, c: { value: small[2].texture }, r: { value: small[1].texture }, ray: { value: 0 }, t: { value: 0 }, asp: { value: 1 } })
+  float h1(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+  vec2 lens(vec2 u,float n,float sl){ // water drops on the glass, bending the picture behind them
+    vec2 g=u*n;g.y+=t*sl*(.4+h1(vec2(floor(g.x),3.)));vec2 i=floor(g),p=fract(g)-.5;float r=h1(i),q=h1(i+17.3),w=h1(i+5.1);
+    p-=(vec2(r,q)-.5)*.5;float R=.07+.17*w,on=smoothstep(1.-wet*.55,1.08-wet*.55,h1(i+9.7)),d=length(p*vec2(1.,.82));
+    return p*smoothstep(R,R*.55,d)*on;}
+  void main(){vec2 mid=v-vec2(.47,.46);vec2 o=vec2(0.);
+    if(wet>.01){vec2 u=vec2(v.x*asp,v.y);o=lens(u,6.,.10)*.34+lens(u+4.7,13.,.05)*.20;o*=smoothstep(.12,.42,length(mid));}
+    vec2 w=v-o;float edge=smoothstep(.16,.75,length(mid));vec3 k=vec3(0.);
+    float sp=(rush*.065+flash*.05)*edge,fr=.0022*edge;
+    if(sp>.002){float j=h1(v*713.+fract(t));for(int i=0;i<9;i++){k+=min(texture2D(a,w-mid*sp*(float(i)+j)/9.).rgb,vec3(4.));}k/=9.;}
+    else k=vec3(texture2D(a,w-mid*fr).r,texture2D(a,w).g,texture2D(a,w+mid*fr).b);
+    k+=vec3(.9,.95,1.)*dot(o,vec2(-.3,1.))*2.2;k*=1.+flash*.16;
+    k+=texture2D(b,v).rgb*.14+texture2D(c,v).rgb*.13+texture2D(r,v).rgb*ray*vec3(1.,.8,.58);
+    vec2 q=(v-.5)*vec2(min(asp,1.6),1.);k*=1.-dot(q,q)*.42;k=aces(k*.98);k=pow(k,vec3(1./2.2));k=mix(k,k*k*(3.-2.*k),.22);float lu=dot(k,vec3(.3,.59,.11));k=mix(vec3(lu),k,1.10);k+=vec3(-.012,.004,.014)*(1.-lu)+vec3(.014,.004,-.014)*lu;
+    k+=(fract(sin(dot(v*917.+fract(t)*31.,vec2(12.9898,78.233)))*43758.5453)-.5)*.022;gl_FragColor=vec4(k,1.);}`, { a: { value: film.texture }, b: { value: small[0].texture }, c: { value: small[2].texture }, r: { value: small[1].texture }, ray: { value: 0 }, wet: { value: 0 }, rush: { value: 0 }, flash: { value: 0 }, t: { value: 0 }, asp: { value: 1 } })
 };
 let fancy = true;
 function run(m, src, dst) { if (src) { m.uniforms.a.value = src.texture; if (m.uniforms.px) m.uniforms.px.value.set(1 / src.width, 1 / src.height); } quad.material = m; renderer.setRenderTarget(dst); renderer.render(flat, flatCam); }
@@ -738,15 +838,17 @@ function draw() {
   P.out.uniforms.ray.value = fancy ? seen * .26 : 0;
   blur(small[0], small[1]); run(P.blur, small[0], small[2]); blur(small[2], small[3]); blur(small[2], small[3]);
   if (fancy && seen > 0) { P.rays.uniforms.s.value.set(sp.x * .5 + .5, sp.y * .5 + .5); run(P.rays, small[0], small[1]); }
+  P.out.uniforms.wet.value = calm ? 0 : FX.wet; P.out.uniforms.rush.value = calm ? 0 : FX.rush; P.out.uniforms.flash.value = calm ? 0 : FX.flash;
   P.out.uniforms.a.value = film.texture; P.out.uniforms.t.value = S.t; P.out.uniforms.asp.value = camera.aspect; quad.material = P.out; renderer.setRenderTarget(null); renderer.render(flat, flatCam);
 }
 
 let last = 0, hudT = 0, slowFrames = 0;
 function frame(now) {
   requestAnimationFrame(frame); let real = (now - last) / 1000; last = now; if (real > .25) real = .016;
-  if (real > .03) { if (++slowFrames > 50 && ratio > .8) { ratio = Math.max(.8, ratio * .75); slowFrames = 0; if (ratio < 1.1) fancy = false; resize(); } } else slowFrames = Math.max(0, slowFrames - 1);
+  if (real > .03) { if (++slowFrames > 50 && ratio > .8) { ratio = Math.max(.8, ratio * .75); slowFrames = 0; if (ratio < 1.1) { fancy = false; sunLight.castShadow = false; } resize(); } } else slowFrames = Math.max(0, slowFrames - 1);
   if (S.mode === 'pause') return;
   let dt = Math.min(real, .1); if (S.mode === 'dead') { S.deadT += dt; dt *= .3; if (S.deadT > 1.7) gameOver(); }
+  if (FX.slow > 0) { FX.slow -= real; if (!calm && S.mode === 'play') dt *= .42; }
   while (dt > 0) { step(Math.min(dt, .034)); dt -= .034; }
   S.hurt = Math.max(0, S.hurt - real * 1.4); $('hurt').style.opacity = S.mode === 'dead' ? .8 : S.hurt; $('spray').style.opacity = S.mode === 'play' ? smooth(12, 5, S.lead) * .95 : 0;
   if (S.mode === 'play' && (hudT -= real) < 0) { hudT = .07; $('score').textContent = Math.floor(S.score).toLocaleString(); $('mult').textContent = 'x' + mult(); $('you').style.left = clamp((S.lead - 2) / 35 * 100, 0, 100) + '%'; waveText(); }
@@ -756,6 +858,6 @@ function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, 
 addEventListener('resize', resize); resize(); drawBoard();
 for (let i = 0; i < 40; i++) step(.03);
 spawn('cruiser', { x: 60, u: .3 });
-window.jawbreak = { S, step, spawn, sharks, render: draw };
+window.jawbreak = { S, FX, step, spawn, sharks, render: draw };
 requestAnimationFrame(t => { last = t; frame(t); });
 }

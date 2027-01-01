@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Trolltinget</title>
+<meta name="claude:search" content="Trolltinget is a browser auto battler (autochess) in Swedish, in the same genre as Teamfight Tactics. One player against seven computer opponents buys creatures from Nordic folklore, places them on a hex board, combines three copies into stronger ones, forges items and watches the fights. Painted fairy-tale forest look.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&family=Noto+Sans+Runic&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <header id="top">
+    <div id="round"><b id="roundNo">1-1</b><span id="pips"></span></div>
+    <div id="phase"><span id="phaseTxt">Förbered dig</span><i id="bar"><i id="barFill"></i></i><b id="secs"></b></div>
+    <div id="tools">
+      <button id="pause" title="Stoppa klockan">Pausa</button>
+      <button id="speed" title="Stridens fart">1×</button>
+      <button id="sound" title="Ljud av eller på">Ljud på</button>
+      <button id="help" title="Så spelar du">Hjälp</button>
+    </div>
+  </header>
+  <main id="stage">
+    <canvas id="cv" aria-label="Spelplan"></canvas>
+    <section id="traits" aria-label="Egenskaper"></section>
+    <aside id="side"><div id="tabs"><button id="tabP" class="on">Spelare</button><button id="tabD">Skada</button></div><div id="players"></div><div id="damage" hidden></div></aside>
+    <div id="items" aria-label="Föremål"></div>
+    <button id="go">Till strid</button>
+    <div id="banner" role="status" aria-live="polite"></div>
+  </main>
+  <footer id="shop">
+    <div id="ctrl">
+      <div id="lvl"><b id="lvlNo"></b><span id="xpTxt"></span><i id="xpBar"><i id="xpFill"></i></i></div>
+      <button id="xp"><span>Lär dig</span><small>4 guld <kbd>F</kbd></small></button>
+      <button id="reroll"><span>Byt ut</span><small id="rrCost">2 guld</small></button>
+    </div>
+    <div id="cards"></div>
+    <div id="purse"><b id="gold"></b><span id="inc"></span><button id="lock" aria-pressed="false">Lås</button><span id="odds"></span></div>
+    <div id="sell">Släpp här för att sälja</div>
+  </footer>
+</div>
+<div id="tip" hidden></div>
+<div id="ghost" hidden></div>
+<div id="modal" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<section id="title">
+  <div id="titleBox">
+    <h1>Trolltinget</h1>
+    <p>Samla väsen ur skogen, sjön och berget. Ställ upp dem på brädet och bli sist kvar av åtta.</p>
+    <div class="row"><button id="resume" hidden>Fortsätt</button><button id="new">Nytt spel</button><button id="how" class="quiet">Så spelar du</button></div>
+  </div>
+</section>
+<script src="data.js"></script>
+<script src="sim.js"></script>
+<script src="game.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

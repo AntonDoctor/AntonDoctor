@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Trolltinget</title>
-<meta name="claude:search" content="Trolltinget is a browser auto battler (autochess) in Swedish, in the same genre as Teamfight Tactics. One player against seven computer opponents buys creatures from Nordic folklore, places them on a hex board, combines three copies into stronger ones, forges items and watches the fights. Painted fairy-tale forest look.">
+<meta name="claude:search" content="Trolltinget is a browser auto battler (autochess) in Swedish, in the same genre as Teamfight Tactics. One player against seven computer opponents buys creatures from Nordic folklore, places them on a hex board, combines three copies into stronger ones, forges items and watches the fights. Painted fairy-tale forest look on a 3D stone board with lighting, shadows and effects.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&family=Noto+Sans+Runic&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -21,6 +21,7 @@
     </div>
   </header>
   <main id="stage">
+    <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="cv" aria-label="Spelplan"></canvas>
     <section id="traits" aria-label="Egenskaper"></section>
     <aside id="side"><div id="tabs"><button id="tabP" class="on">Spelare</button><button id="tabD">Skada</button></div><div id="players"></div><div id="damage" hidden></div></aside>
@@ -49,10 +50,12 @@
     <div class="row"><button id="resume" hidden>Fortsätt</button><button id="new">Nytt spel</button><button id="how" class="quiet">Så spelar du</button></div>
   </div>
 </section>
+<script src="three.min.js"></script>
 <script src="data.js"></script>
 <script src="sim.js"></script>
 <script src="game.js"></script>
 <script src="render.js"></script>
+<script src="render3d.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

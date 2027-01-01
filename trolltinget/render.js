@@ -12,7 +12,7 @@ const P2D = Object.fromEntries(Object.entries(GLYPH).map(([k, d]) => [k, new Pat
 
 const View = { w: 0, h: 0, s: 60, cx: 0, top: 0, sq: .6, parts: [], nums: [], bolts: [], shake: 0, t: 0, drag: null, hover: null, vis: new Map() };
 const kOf = y => .84 + .026 * y, inv = v => { let y = v; for (let i = 0; i < 6; i++) y = v / (.84 + .013 * y); return y; };
-function proj(x, y) { const k = kOf(y); return [View.cx + (x - 3.25) * View.s * k, View.top + (.84 * y + .013 * y * y) * View.s * View.sq, k]; }
+function proj(x, y) { if (GL.on) return GL.proj(x, y); const k = kOf(y); return [View.cx + (x - 3.25) * View.s * k, View.top + (.84 * y + .013 * y * y) * View.s * View.sq, k]; }
 const BENCH_Y = 7.35, benchXY = b => [3.25 + (b - 4) * .86, BENCH_Y];
 const cellXY = (c, r) => hexXY(c, r);
 
@@ -25,10 +25,12 @@ function layout() {
   View.sq = Math.min(1, Math.max(.5, (H / View.s - 1.5) / total)); const used = View.s * (total * View.sq + 1.5);
   View.cx = w / 2; View.top = head + (H - used) / 2 + View.s * 1.42;
 }
-new ResizeObserver(layout).observe(cv);
+const GL = { on: false }; // fylls i av render3d.js om WebGL finns
+new ResizeObserver(() => { layout(); if (GL.on) GL.resize(); }).observe(cv);
 
+function unproj(px, py) { if (GL.on) return GL.unproj(px, py); const y = inv((py - View.top) / View.s / View.sq); return [(px - View.cx) / View.s / kOf(y) + 3.25, y]; }
 function pick(px, py) { // skärmpunkt till ruta eller bänkplats
-  const y = inv((py - View.top) / View.s / View.sq), x = (px - View.cx) / View.s / kOf(y) + 3.25;
+  const [x, y] = unproj(px, py);
   if (y > 6.65) { const b = Math.round((x - 3.25) / .86 + 4); return b >= 0 && b < 9 && y < 8.3 ? { b } : null; }
   let best = null, bd = .62; for (let r = 0; r < 8; r++) for (let c = 0; c < 7; c++) { const [a, b] = cellXY(c, r), q = Math.hypot(a - x, b - y); if (q < bd) { bd = q; best = { c, gr: r, r: r - 4 }; } }
   return best;
@@ -76,30 +78,35 @@ function burst(x, y, col, n, pow) { if (calm) n = Math.ceil(n / 3); for (let i =
 function consume(f) {
   for (const e of f.events) {
     if (e.t === 'num') { const [x, y] = mid(e.u, .8); if (View.nums.length < 60) View.nums.push({ x: x + (Math.random() - .5) * View.s * .5, y, v: Math.round(e.v), t: 0, col: e.k === 'heal' ? '#9be37a' : e.k === 'ap' ? '#9ad8ff' : e.crit ? '#ffb13d' : '#fff', big: e.crit || e.v > 300 }); if (e.k !== 'heal') visOf(e.u).hit = .09; }
-    else if (e.t === 'melee') { const a = mid(e.u), b = mid(e.to), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, v = visOf(e.u); v.lunge = 1; v.dx = (b[0] - a[0]) / L; v.dy = (b[1] - a[1]) / L; Sound.hit(); }
+    else if (e.t === 'melee') { const a = mid(e.u), b = mid(e.to), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, v = visOf(e.u); v.lunge = 1; v.dx = (b[0] - a[0]) / L; v.dy = (b[1] - a[1]) / L; if (GL.on) GL.event(e); Sound.hit(); }
+    else if (GL.on && ['bolt', 'fx', 'line', 'death', 'shield', 'jump'].includes(e.t)) { GL.event(e); if (e.t === 'death') Sound.die(); if (e.t === 'bolt') { const v = visOf(e.from), a = posOf(e.from), b = posOf(e.to), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; v.lunge = .6; v.dx = -(b[0] - a[0]) / L; v.dy = -(b[1] - a[1]) / L; } }
     else if (e.t === 'bolt') { View.bolts.push({ a: mid(e.from), to: e.to, t: 0, d: e.d, col: FX[e.kind], big: e.kind !== 'arrow' }); if (e.kind === 'arrow') { const v = visOf(e.from); v.lunge = .5; v.dy = -.3; v.dx = 0; } }
     else if (e.t === 'fx') { const [x, y, k] = proj(...cellXY(e.c, e.r)), col = FX[e.kind]; if (e.kind === 'bolt') View.nums.push({ zap: 1, x, y, t: 0, seed: Math.random() }); else View.nums.push({ ring: 1, x, y, t: 0, col, rad: View.s * k * (.45 + e.rad * .85) }); burst(x, y - View.s * .35, col, 8 + e.rad * 7, View.s * (1 + e.rad * .5)); }
     else if (e.t === 'line') { const a = mid(e.u); View.nums.push({ beam: 1, x: a[0], y: a[1], dx: e.dx, dy: e.dy * View.sq, col: FX[e.kind], t: 0 }); }
-    else if (e.t === 'cast') { const [x, y] = mid(e.u, 1.25); View.nums.push({ txt: e.u.d.a, x, y, t: 0 }); Sound.cast(); }
+    else if (e.t === 'cast') { const [x, y] = mid(e.u, 1.25); View.nums.push({ txt: e.u.d.a, x, y, t: 0 }); visOf(e.u).cast = 1; if (GL.on) GL.event(e); Sound.cast(); }
     else if (e.t === 'death') { const [x, y] = mid(e.u); burst(x, y, '#cfd6c8', 16, View.s * 1.2); View.nums.push({ gone: e.u, pos: posOf(e.u), t: 0 }); Sound.die(); }
     else if (e.t === 'shield') { const [x, y, k] = proj(...posOf(e.u)); View.nums.push({ ring: 1, x, y, t: 0, col: '#eee8d6', rad: View.s * k * .5 }); }
   }
   f.events.length = 0;
 }
 
-function render(dt, scene) { // scene: { fight, player, drag }
-  View.t += dt; const { w, h, d } = View; if (!w) return; cx.setTransform(d, 0, 0, d, 0, 0);
+function drawGround(w, h, drag, over, f) { // 2D-reserven
   const bg = IMG.plan; cx.fillStyle = '#26332a'; cx.fillRect(0, 0, w, h);
   if (bg.naturalWidth) { const hz = View.top - View.s * .6, bh = Math.max(w * bg.naturalHeight / bg.naturalWidth, hz / .32, (h - hz) / .68), bw = bh * bg.naturalWidth / bg.naturalHeight; cx.drawImage(bg, (w - bw) / 2, hz - bh * .32, bw, bh); /* skogsbrynet ligger 32 % ner i bilden */ cx.fillStyle = 'rgba(16,26,20,.3)'; cx.fillRect(0, 0, w, h); }
-  const drag = View.drag, over = drag?.over, f = scene.fight, P = scene.player;
   for (let r = 0; r < 8; r++) for (let c = 0; c < 7; c++) { const own = r > 3; hexPath(c, r); cx.fillStyle = drag && own && !f ? 'rgba(224,171,69,.16)' : own ? 'rgba(235,240,220,.07)' : 'rgba(10,16,12,.14)'; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = own ? 'rgba(240,234,216,.38)' : 'rgba(240,234,216,.15)'; cx.stroke(); if (over && over.gr === r && over.c === c && own && !f) { cx.fillStyle = 'rgba(224,171,69,.5)'; cx.fill(); } }
   for (let b = 0; b < 9; b++) { const [x, y] = benchXY(b), p = proj(x, y), s = View.s * p[2]; cx.fillStyle = over?.b === b ? 'rgba(224,171,69,.5)' : 'rgba(13,20,16,.5)'; cx.beginPath(); cx.ellipse(p[0], p[1] + s * .05, s * .39, s * .36 * View.sq, 0, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(240,234,216,.3)'; cx.stroke(); }
+}
+function render(dt, scene) { // scene: { fight, player, drag }
+  View.t += dt; const { w, h, d } = View; if (!w) return; cx.setTransform(d, 0, 0, d, 0, 0);
+  const drag = View.drag, over = drag?.over, f = scene.fight, P = scene.player;
+  if (GL.on) cx.clearRect(0, 0, w, h); else drawGround(w, h, drag, over, f);
   const list = [];
-  if (f) for (const u of f.units) { if (u.dead) continue; const [x, y, hop] = posOf(u), t = u.target; let flip = u.side === 1; if (t) { const tx = posOf(t)[0]; if (Math.abs(tx - x) > .2) flip = tx < x; } const v = visOf(u); v.lunge = Math.max(0, v.lunge - dt * 6); v.hit -= dt; list.push({ u, x, y, o: { flip, foe: u.side === 1, hop, v, stun: u.stunned > 0 }, bars: 1 }); }
+  if (f) for (const u of f.units) { if (u.dead) continue; const [x, y, hop] = posOf(u), t = u.target; let flip = u.side === 1; if (t) { const tx = posOf(t)[0]; if (Math.abs(tx - x) > .2) flip = tx < x; } const v = visOf(u); v.lunge = Math.max(0, v.lunge - dt * 6); v.hit -= dt; v.cast = Math.max(0, (v.cast || 0) - dt * 2); list.push({ u, x, y, o: { flip, foe: u.side === 1, hop, v, stun: u.stunned > 0, aim: t && posOf(t) }, bars: 1 }); }
   else for (const u of P.board) if (u !== drag?.u) { const [x, y] = cellXY(u.c, u.r + 4); list.push({ u, x, y, o: { sel: scene.sel === u } }); }
   P.bench.forEach((u, b) => { if (u && u !== drag?.u) { const [x, y] = benchXY(b); list.push({ u, x, y, o: { sel: scene.sel === u } }); } });
   if (scene.preview) for (const u of scene.preview) { const [x, y] = cellXY(6 - u.c, 3 - u.r); list.push({ u, x, y, o: { flip: true, foe: true, a: .8 } }); }
-  list.sort((a, b) => a.y - b.y); const boxes = []; for (const e of list) { const b = drawUnit(e.u, e.x, e.y, e.o); boxes.push([e, b]); }
+  if (GL.on && drag?.u) { const [x, y] = unproj(drag.x, drag.y + View.s * .3); list.push({ u: drag.u, x, y, o: { lift: 1, sel: 1 } }); }
+  list.sort((a, b) => a.y - b.y); const boxes = GL.on ? GL.draw(dt, list, { drag, over, fight: f }) : list.map(e => [e, drawUnit(e.u, e.x, e.y, e.o)]);
   View.hits = boxes;
   for (const [e, b] of boxes) { if (e.bars) { drawBars(e.u, b, e.o.foe); if (e.o.stun) { cx.fillStyle = '#ffe58a'; for (let i = 0; i < 3; i++) { const a = View.t * 5 + i * 2.1; cx.beginPath(); cx.arc(b.x + Math.cos(a) * b.S * .22, b.y - b.h * .95 + Math.sin(a) * b.S * .06, b.S * .035, 0, 7); cx.fill(); } } } else { drawStars(e.u, b.x, b.y - b.h - b.S * .02, b.S); drawGear(e.u, b.x, b.y - b.S * .08, b.S); } }
   View.bolts = View.bolts.filter(b => (b.t += dt * scene.speed) < b.d); for (const b of View.bolts) { const q = b.t / b.d, to = mid(b.to), x = b.a[0] + (to[0] - b.a[0]) * q, y = b.a[1] + (to[1] - b.a[1]) * q - Math.sin(q * Math.PI) * View.s * .2, px = x - (to[0] - b.a[0]) * .07, py = y - (to[1] - b.a[1]) * .07; cx.strokeStyle = b.col; cx.lineCap = 'round'; cx.lineWidth = b.big ? View.s * .09 : View.s * .04; cx.beginPath(); cx.moveTo(px, py); cx.lineTo(x, y); cx.stroke(); if (b.big) burst(x, y, b.col, 1, View.s * .3); }
@@ -114,7 +121,7 @@ function render(dt, scene) { // scene: { fight, player, drag }
     else { cx.globalAlpha = Math.min(1, 2.4 - n.t * 3); const s = Math.max(12, View.s * (n.big ? .28 : .2)); cx.font = `800 ${s}px 'Alegreya Sans', sans-serif`; cx.lineWidth = 3.5; cx.strokeStyle = '#0b110d'; const y = n.y - n.t * View.s * .6; cx.strokeText(n.v, n.x, y); cx.fillStyle = n.col; cx.fillText(n.v, n.x, y); }
     cx.globalAlpha = 1;
   }
-  if (drag?.u) { const y = inv((drag.y + View.s * .35 - View.top) / View.s / View.sq), x = (drag.x - View.cx) / View.s / kOf(y) + 3.25; drawUnit(drag.u, x, y, { a: .92, lift: 1, sel: 1 }); }
+  if (drag?.u && !GL.on) { const y = inv((drag.y + View.s * .35 - View.top) / View.s / View.sq), x = (drag.x - View.cx) / View.s / kOf(y) + 3.25; drawUnit(drag.u, x, y, { a: .92, lift: 1, sel: 1 }); }
 }
 
 // Ljud: allt syntetiseras, inga filer

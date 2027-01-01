@@ -77,13 +77,13 @@ function choice() {
 }
 function choose(c) { const p = me(); if (!G.choice) return; G.choice.kind === 'rune' ? Rules.takeRune(p, c) : p.items.push(c); G.choice = null; $('modal').hidden = true; Sound.up(); after(); }
 function prep(fresh = true) {
-  if (fresh) Rules.startRound(); UI.phase = 'prep'; UI.fight = null; UI.foe = null; UI.foeName = ''; if (fresh) UI.time = PREP; View.vis.clear(); View.nums = []; View.bolts = [];
+  if (fresh) Rules.startRound(); UI.phase = 'prep'; UI.fight = null; GL.zoom = 0; UI.foe = null; UI.foeName = ''; if (fresh) UI.time = PREP; View.vis.clear(); View.nums = []; View.bolts = [];
   $('title').classList.add('off'); save(); draw(); drawDamage();
   if (G.choice) choice(); else if (fresh) { const i = me().income; if (i && G.round > 2) banner(`Rond ${Rules.info().stage}-${Rules.info().r}`, `+${i.base + i.interest + i.streak} guld`, 1100); }
 }
 function battle() {
   if (UI.phase !== 'prep' || G.choice) return; endDrag(); UI.view = HUMAN; UI.sel = null; hideTip();
-  UI.fights = Rules.startFights(); const m = UI.fights.find(m => m.a.i === HUMAN); UI.match = m; UI.fight = m.f; UI.recap = m.f; UI.phase = 'fight'; UI.acc = 0;
+  UI.fights = Rules.startFights(); const m = UI.fights.find(m => m.a.i === HUMAN); UI.match = m; UI.fight = m.f; UI.recap = m.f; UI.phase = 'fight'; UI.acc = 0; GL.zoom = 1;
   UI.foe = m.creep ? null : m.b.i; UI.foeName = m.creep ? 'Vilda djur' : `Mot ${m.b.name}`; banner(UI.foeName, m.ghost ? 'En skugga av laget' : '', 1100); draw();
 }
 function finish() {
@@ -145,6 +145,14 @@ addEventListener('keydown', e => {
   if (!G || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !$('modal').hidden || !['prep', 'fight', 'result'].includes(UI.phase) || me().hp <= 0) return; const k = e.key.toLowerCase();
   if (k === 'd') reroll(); else if (k === 'f') learn(); else if (k === 'e' && UI.sel && Rules.find(me(), UI.sel.uid)) sell(UI.sel); else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); battle(); }
 });
+
+// Korten lutar mot pekaren och titelbilden rör sig i djupled
+if (!calm && matchMedia('(hover: hover)').matches) {
+  const untilt = () => document.querySelectorAll('.card.tilt').forEach(c => { c.classList.remove('tilt'); c.style.removeProperty('--rx'); c.style.removeProperty('--ry'); });
+  $('cards').addEventListener('pointermove', e => { const c = e.target.closest('.card:not(.sold)'); if (!c?.classList.contains('tilt')) untilt(); if (!c) return; const r = c.getBoundingClientRect(); c.classList.add('tilt'); c.style.setProperty('--rx', ((e.clientX - r.left) / r.width - .5).toFixed(2)); c.style.setProperty('--ry', ((e.clientY - r.top) / r.height - .5).toFixed(2)); });
+  $('cards').addEventListener('pointerleave', untilt);
+  addEventListener('pointermove', e => { const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; GL.look = [x, y]; if (UI.phase === 'title') { $('title').style.setProperty('--mx', x.toFixed(3)); $('title').style.setProperty('--my', y.toFixed(3)); } });
+}
 
 // ---------- Huvudslinga ----------
 let prev = performance.now(), slow = 0;

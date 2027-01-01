@@ -26,6 +26,9 @@ button:disabled{opacity:.45;cursor:default}
 #tools button{min-height:36px;padding:0 11px;font-size:15px}
 
 #stage{position:relative;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,transparent 52%,rgba(6,11,9,.6))}
+#traits,#side,#items,#go,#banner{z-index:1}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #traits{position:absolute;left:12px;top:12px;width:178px;display:grid;gap:4px;max-height:calc(100% - 150px);overflow:auto;scrollbar-width:none}
 .trait{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;min-height:40px;padding:0 10px 0 4px;background:var(--panel);border:0;border-radius:6px;text-align:left;font-weight:500;color:var(--mist)}
@@ -72,6 +75,10 @@ button:disabled{opacity:.45;cursor:default}
 #ctrl button{min-height:58px;padding:4px;display:grid;place-content:center;gap:4px}
 small{font-size:14px;font-weight:500;color:var(--mist)}
 kbd{font:inherit;border:1px solid var(--line);border-radius:3px;padding:0 4px}
+#cards{perspective:900px}
+.card{transform:rotateX(calc(var(--ry,0)*-14deg)) rotateY(calc(var(--rx,0)*18deg));transform-style:preserve-3d;transition:transform .18s}
+.card img{transition:transform .18s}
+.card.tilt{z-index:2;box-shadow:0 12px 20px rgba(0,0,0,.5)}.card.tilt img{transform:translate(calc(var(--rx,0)*9px),calc(var(--ry,0)*5px)) scale(1.13)}
 #cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:960px;width:100%;margin:auto}
 .card{position:relative;height:116px;min-height:0;padding:0;border:0;border-radius:7px;overflow:hidden;text-align:left;background:var(--c)!important;color:#fff}
 .card:hover:not(:disabled){filter:brightness(1.12)}
@@ -123,8 +130,10 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:3px;padding:0 4px}
 .squad img{position:absolute;inset:4px 2px auto;width:68px;height:62px;object-fit:contain}
 .squad em{position:absolute;inset:auto 0 0;text-align:center;font-style:normal;color:var(--brass);background:rgba(13,20,16,.86);font-size:14px}
 
-#title{position:fixed;inset:0;z-index:12;background:#0e1512 url(img/titel.webp) 70% center/cover;display:grid;align-items:center}
+#title{position:fixed;inset:0;z-index:12;background:#0e1512;display:grid;align-items:center}
 #title.off{display:none}
+#title::before{content:"";position:absolute;inset:-3%;background:url(img/titel.webp) 70% center/cover;transform:translate(calc(var(--mx,0)*-14px),calc(var(--my,0)*-9px)) scale(1.02);transition:transform .25s ease-out}
+#title{overflow:hidden}#titleBox{position:relative}
 #titleBox{width:min(430px,100%);margin-left:clamp(20px,6vw,90px);padding-right:20px;text-shadow:0 1px 10px #0e1512,0 0 3px #0e1512}
 #title h1{margin:0;font:700 clamp(58px,9vw,104px)/.9 var(--h)}
 #title p{font-size:20px;margin:16px 0 22px}
@@ -144,8 +153,8 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:3px;padding:0 4px}
   #ctrl{grid-template-columns:minmax(0,1.1fr) 1fr 1fr}#lvl{grid-column:auto;align-content:center}#ctrl button{min-height:48px;font-size:15px}kbd{display:none}
   #purse{grid-template-columns:auto auto;align-items:center;column-gap:8px}#odds,#inc{display:none}#lock{min-height:44px}
   #banner{font-size:34px}
-  #title{align-items:end;background-position:74% center}#titleBox{margin:0;padding:80px 20px 34px;width:100%;background:linear-gradient(transparent,#0e1512 45%)}
+  #title{align-items:end}#title::before{background-position:74% center}#titleBox{margin:0;padding:80px 20px 34px;width:100%;background:linear-gradient(transparent,#0e1512 45%)}
 }
 @media(max-width:600px){.pick button{min-height:0}#sheet{padding:18px}}
 @media(max-width:899px) and (max-height:520px){#side{display:none}.card{height:74px}.card img{height:48px}}
-@media(prefers-reduced-motion:reduce){#banner{transition:none}}
+@media(prefers-reduced-motion:reduce){#banner,.card,.card img,#title::before{transition:none;transform:none}#banner{transform:translate(-50%,-50%)}}
